@@ -15,5 +15,5 @@ Fork of advplyr/audiobookshelf-app with a few Pocket Casts style podcast feature
 On GitHub press "Sync fork" on the main branch, then merge main into the feature branch. Conflicts, if any, will be in the files above.
 
 ## Building
-Pushing to the fork runs the "Build APK" workflow (Actions tab), which uploads a debug APK as an artifact.
+Pushing to the fork runs the "Build APK" workflow (Actions tab), which uploads a debug APK as an artifact. It can also be started by hand there with "Run workflow".
 The debug build installs as `com.audiobookshelf.app.debug`, next to the official app.
