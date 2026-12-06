@@ -6,14 +6,15 @@
         <p class="text-sm">Auto-download new episodes</p>
         <p class="text-xs text-fg-muted">To this phone, on Wi-Fi only</p>
       </div>
-      <ui-toggle-switch :value="autoDownload" :disabled="loading" @input="toggle('autoDownload')" />
+      <ui-toggle-switch :value="autoDownload" @input="toggle('autoDownload')" />
     </div>
     <div class="flex items-center py-1.5" @click="toggle('notify')">
       <div class="flex-grow">
         <p class="text-sm">Notify me of new episodes</p>
       </div>
-      <ui-toggle-switch :value="notify" :disabled="loading" @input="toggle('notify')" />
+      <ui-toggle-switch :value="notify" @input="toggle('notify')" />
     </div>
+    <p v-if="statusText" class="text-xs text-fg-muted pt-1">{{ statusText }}</p>
   </div>
 </template>
 
@@ -29,9 +30,12 @@ export default {
   },
   data() {
     return {
-      loading: true,
+      saving: false,
       autoDownload: false,
-      notify: false
+      notify: false,
+      lastCheckAt: 0,
+      lastResult: '',
+      refreshTimer: null
     }
   },
   computed: {
@@ -40,6 +44,11 @@ export default {
     },
     title() {
       return this.libraryItem?.media?.metadata?.title || ''
+    },
+    statusText() {
+      if (!this.autoDownload && !this.notify) return ''
+      if (!this.lastCheckAt) return 'Checking for new episodes every 2 hours. Only episodes released from now on count as new.'
+      return `Last checked ${this.$formatDate(this.lastCheckAt, 'HH:mm')}: ${this.lastResult}. Only episodes released after you turned this on count as new.`
     }
   },
   watch: {
@@ -51,36 +60,43 @@ export default {
     }
   },
   methods: {
+    apply(setting) {
+      if (!setting) return
+      this.autoDownload = !!setting.autoDownload
+      this.notify = !!setting.notify
+      this.lastCheckAt = Number(setting.lastCheckAt) || 0
+      this.lastResult = setting.lastResult || ''
+    },
     async load() {
       if (!this.libraryItemId) return
-      this.loading = true
-      const setting = await AbsPodcastAuto.getSetting({ libraryItemId: this.libraryItemId }).catch((error) => {
+      try {
+        this.apply(await AbsPodcastAuto.getSetting({ libraryItemId: this.libraryItemId }))
+      } catch (error) {
         console.error('Failed to load podcast auto setting', error)
-        return null
-      })
-      this.autoDownload = !!setting?.autoDownload
-      this.notify = !!setting?.notify
-      this.loading = false
+        this.$toast.error(`Could not load the auto-download setting: ${error?.message || error}`)
+      }
     },
     async toggle(key) {
-      if (this.loading) return
-      const wasOff = !this.autoDownload && !this.notify
+      if (this.saving || !this.libraryItemId) return
       const payload = { libraryItemId: this.libraryItemId, title: this.title, autoDownload: this.autoDownload, notify: this.notify }
       payload[key] = !payload[key]
-      this.loading = true
-      const setting = await AbsPodcastAuto.setSetting(payload).catch((error) => {
+      // Flip right away so the switch responds, and undo it if saving fails
+      this[key] = payload[key]
+      this.saving = true
+      try {
+        this.apply(await AbsPodcastAuto.setSetting(payload))
+        // The first check runs in the background straight away; show its result when it is done
+        clearTimeout(this.refreshTimer)
+        this.refreshTimer = setTimeout(() => this.load(), 8000)
+      } catch (error) {
         console.error('Failed to save podcast auto setting', error)
-        this.$toast.error('Could not save the setting')
-        return null
-      })
-      if (setting) {
-        this.autoDownload = !!setting.autoDownload
-        this.notify = !!setting.notify
-        if (wasOff && (setting.autoDownload || setting.notify)) {
-          this.$toast.info('Episodes published from now on count as new')
-        }
+        this[key] = !payload[key]
+        this.$toast.error(`Could not save the setting: ${error?.message || error}`)
       }
-      this.loading = false
+      this.saving = false
     }
+  },
+  beforeDestroy() {
+    clearTimeout(this.refreshTimer)
   }
 }

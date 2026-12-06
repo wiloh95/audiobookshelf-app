@@ -22,9 +22,8 @@
 
       <div class="flex-grow" />
 
-      <button v-if="isAdminOrUp && !fetchingRSSFeed" class="outline:none mx-1 px-2 py-0.5 relative flex items-center border border-white border-opacity-25 rounded" @click="searchEpisodes">
-        <span class="material-symbols text-lg text-fg">rss_feed</span>
-        <span class="text-sm pl-1">Feed</span>
+      <button v-if="isAdminOrUp && !fetchingRSSFeed" class="outline:none mx-1 pt-0.5 relative" @click="searchEpisodes">
+        <span class="material-symbols text-xl text-fg">search</span>
       </button>
       <widgets-loading-spinner v-else-if="fetchingRSSFeed" class="mx-1" />
 
@@ -39,9 +38,17 @@
       </div>
     </div>
 
-    <template v-for="episode in episodesSorted">
-      <tables-podcast-episode-row :episode="episode" :local-episode="localEpisodeMap[episode.id]" :library-item-id="libraryItemId" :local-library-item-id="localLibraryItemId" :is-local="isLocal" :sort-key="sortKey" :key="episode.id" @addToPlaylist="addEpisodeToPlaylist" />
+    <template v-for="episode in episodesVisible">
+      <tables-podcast-feed-episode-row v-if="episode.isFeedOnly" :episode="episode" :pending="!!pendingFeedDownloads[episode.enclosure.url]" :key="'feed-' + episode.enclosure.url" @download="downloadFeedEpisode" />
+      <tables-podcast-episode-row v-else :episode="episode" :local-episode="localEpisodeMap[episode.id]" :library-item-id="libraryItemId" :local-library-item-id="localLibraryItemId" :is-local="isLocal" :sort-key="sortKey" :key="episode.id" @addToPlaylist="addEpisodeToPlaylist" />
     </template>
+
+    <!-- Fork feature: feed episodes are listed with the server episodes, rendered a page at a time -->
+    <div v-if="loadingFeed" class="flex items-center justify-center py-3">
+      <widgets-loading-spinner />
+      <p class="text-sm text-fg-muted pl-3">Loading episodes from the feed…</p>
+    </div>
+    <ui-btn v-if="episodesWithFeed.length > visibleCount" class="w-full my-2" small @click="visibleCount += pageSize">Load more ({{ episodesWithFeed.length - visibleCount }} older)</ui-btn>
 
     <!-- Huhhh?
         Without anything below the template it will not re-render -->
@@ -57,6 +64,12 @@
 
 <script>
 import { Dialog } from '@capacitor/dialog'
+import { AbsDownloader } from '@/plugins/capacitor'
+
+// Fork feature: feed lookups are cached for a while so going back and forth between pages is quick
+const FEED_CACHE_MS = 10 * 60 * 1000
+const feedCache = {}
+const PENDING_KEY = 'fork.pendingFeedDownloads'
 
 export default {
   props: {
@@ -84,7 +97,12 @@ export default {
       podcastFeedEpisodes: [],
       showPodcastEpisodeFeed: false,
       episodesDownloading: [],
-      episodeDownloadsQueued: []
+      episodeDownloadsQueued: [],
+      feedEpisodes: [],
+      loadingFeed: false,
+      pageSize: 30,
+      visibleCount: 30,
+      pendingFeedDownloads: {}
     }
   },
   watch: {
@@ -92,7 +110,12 @@ export default {
       immediate: true,
       handler() {
         this.init()
+        this.downloadPendingToPhone()
       }
+    },
+    libraryItemId() {
+      this.visibleCount = this.pageSize
+      this.loadFeed()
     }
   },
   computed: {
@@ -207,6 +230,22 @@ export default {
         return String(aValue).localeCompare(String(bValue), undefined, { numeric: true, sensitivity: 'base' })
       })
     },
+    // Fork feature: feed episodes that are not on the server, shown with the "Show all" and "Incomplete" filters
+    feedOnlyEpisodes() {
+      if (this.isLocal || !this.feedEpisodes.length) return []
+      if (this.filterKey !== 'all' && this.filterKey !== 'incomplete') return []
+      const serverUrls = new Set(this.episodes.map((ep) => ep.enclosure?.url).filter(Boolean))
+      return this.feedEpisodes.filter((ep) => ep.enclosure?.url && !serverUrls.has(ep.enclosure.url)).map((ep) => ({ ...ep, isFeedOnly: true }))
+    },
+    episodesWithFeed() {
+      if (!this.feedOnlyEpisodes.length) return this.episodesSorted
+      if (this.sortKey !== 'publishedAt') return [...this.episodesSorted, ...this.feedOnlyEpisodes]
+      const date = (ep) => ep.publishedAt || 0
+      return [...this.episodesSorted, ...this.feedOnlyEpisodes].sort((a, b) => (this.sortDesc ? date(b) - date(a) : date(a) - date(b)))
+    },
+    episodesVisible() {
+      return this.episodesWithFeed.slice(0, this.visibleCount)
+    },
     // Map of local episodes where server episode id is key
     localEpisodeMap() {
       var epmap = {}
@@ -309,6 +348,71 @@ export default {
       if (this.isLocal) return this.$store.getters['globals/getLocalMediaProgressById'](this.libraryItemId, episode.id)
       return this.$store.getters['user/getUserMediaProgress'](this.libraryItemId, episode.id)
     },
+    async loadFeed() {
+      const feedUrl = this.mediaMetadata.feedUrl
+      if (this.isLocal || !this.isAdminOrUp || !feedUrl || !this.libraryItemId) {
+        this.feedEpisodes = []
+        return
+      }
+      const cached = feedCache[feedUrl]
+      if (cached && Date.now() - cached.at < FEED_CACHE_MS) {
+        this.feedEpisodes = cached.episodes
+        return
+      }
+      this.loadingFeed = true
+      const payload = await this.$nativeHttp.post(`/api/podcasts/feed`, { rssFeed: feedUrl }).catch((error) => {
+        console.error('Failed to get feed', error)
+        return null
+      })
+      this.loadingFeed = false
+      if (feedUrl !== this.mediaMetadata.feedUrl) return // navigated to another podcast meanwhile
+      const episodes = payload?.podcast?.episodes || []
+      feedCache[feedUrl] = { at: Date.now(), episodes }
+      this.feedEpisodes = episodes
+    },
+    loadPending() {
+      try {
+        return JSON.parse(localStorage.getItem(PENDING_KEY) || '{}')
+      } catch (error) {
+        return {}
+      }
+    },
+    savePending(pending) {
+      localStorage.setItem(PENDING_KEY, JSON.stringify(pending))
+      this.pendingFeedDownloads = Object.fromEntries(Object.entries(pending).filter(([, itemId]) => itemId === this.libraryItemId))
+    },
+    async downloadFeedEpisode(episode) {
+      const pending = this.loadPending()
+      pending[episode.enclosure.url] = this.libraryItemId
+      this.savePending(pending)
+      // Same request the feed window makes: the server downloads it, then this page downloads it to the phone
+      const { isFeedOnly, ...feedEpisode } = episode
+      await this.$nativeHttp.post(`/api/podcasts/${this.libraryItemId}/download-episodes`, [feedEpisode]).catch((error) => {
+        console.error('Failed to download episode', error)
+        this.$toast.error(error?.response?.data || 'Failed to download episode')
+        const current = this.loadPending()
+        delete current[episode.enclosure.url]
+        this.savePending(current)
+      })
+    },
+    // When an episode asked for from the feed shows up on the server, download it to the phone
+    downloadPendingToPhone() {
+      if (this.isLocal || !this.libraryItemId) return
+      const pending = this.loadPending()
+      let changed = false
+      this.episodes.forEach((ep) => {
+        const url = ep.enclosure?.url
+        if (!url || pending[url] !== this.libraryItemId) return
+        delete pending[url]
+        changed = true
+        if (this.localEpisodeMap[ep.id]) return
+        AbsDownloader.downloadLibraryItem({ libraryItemId: this.libraryItemId, episodeId: ep.id, localFolderId: `internal-podcast` }).then((res) => {
+          if (res?.error) this.$toast.error(res.error)
+        })
+      })
+      if (changed) this.savePending(pending)
+      else this.pendingFeedDownloads = Object.fromEntries(Object.entries(pending).filter(([, itemId]) => itemId === this.libraryItemId))
+    },
     init() {
       this.episodesCopy = this.episodes.map((ep) => {
         return { ...ep }
@@ -339,6 +443,7 @@ export default {
     this.$socket.$on('episode_download_queued', this.episodeDownloadQueued)
     this.$socket.$on('episode_download_started', this.episodeDownloadStarted)
     this.$socket.$on('episode_download_finished', this.episodeDownloadFinished)
+    this.loadFeed()
   },
   beforeDestroy() {
     this.$socket.$off('episode_download_queued', this.episodeDownloadQueued)

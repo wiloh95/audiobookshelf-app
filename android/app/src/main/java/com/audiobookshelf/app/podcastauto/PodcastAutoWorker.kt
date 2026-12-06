@@ -56,7 +56,7 @@ class PodcastAutoWorker(context: Context, params: WorkerParameters) : CoroutineW
       DeviceManager.serverConnectionConfig = DeviceManager.deviceData.getLastServerConnectionConfig()
     }
     if (DeviceManager.serverConnectionConfig == null) {
-      AbsLogger.info(TAG, "No server connection saved, skipping")
+      AbsLogger.error(TAG, "No server connection saved, skipping")
       return Result.success()
     }
 
@@ -64,9 +64,13 @@ class PodcastAutoWorker(context: Context, params: WorkerParameters) : CoroutineW
     val onWifi = isUnmetered(ctx)
 
     for (setting in settings.values.filter { it.isActive }) {
+      setting.lastCheckAt = System.currentTimeMillis()
       try {
         // Fetching the item first also refreshes the access token if needed
-        if (fetchItem(apiHandler, setting.libraryItemId) == null) continue
+        if (fetchItem(apiHandler, setting.libraryItemId) == null) {
+          setting.lastResult = "Could not reach the server"
+          continue
+        }
         askServerToCheckFeed(setting.libraryItemId)
         val item = fetchItem(apiHandler, setting.libraryItemId) ?: continue
         val podcast = item.media as? Podcast ?: continue
@@ -75,6 +79,7 @@ class PodcastAutoWorker(context: Context, params: WorkerParameters) : CoroutineW
                 .filter { (it.publishedAt ?: 0L) > setting.enabledAt }
                 .sortedBy { it.publishedAt ?: 0L }
 
+        var queued = 0
         if (setting.notify) {
           val toNotify = newEpisodes.filter { it.id !in setting.notifiedEpisodeIds }
           if (toNotify.isNotEmpty()) {
@@ -94,13 +99,22 @@ class PodcastAutoWorker(context: Context, params: WorkerParameters) : CoroutineW
                     // The download queue is saved, so even if the service could not start now it resumes when the app opens
                     if (error == null || error.startsWith("Unable to start")) {
                       setting.downloadedEpisodeIds.add(episode.id)
+                      queued++
                       AbsLogger.info(TAG, "Auto-download queued: ${setting.title} / ${episode.title}${if (error != null) " ($error)" else ""}")
                     } else {
                       AbsLogger.error(TAG, "Auto-download failed for ${episode.title}: $error")
                     }
                   }
         }
+        setting.lastResult = when {
+          queued > 0 -> "Downloading $queued new episode${if (queued == 1) "" else "s"}"
+          newEpisodes.isEmpty() -> "No new episodes"
+          setting.autoDownload && !onWifi -> "${newEpisodes.size} new, waiting for Wi-Fi"
+          else -> "${newEpisodes.size} new episode${if (newEpisodes.size == 1) "" else "s"}"
+        }
+        AbsLogger.info(TAG, "Checked ${setting.title}: ${setting.lastResult}")
       } catch (e: Exception) {
+        setting.lastResult = "Check failed: ${e.message}"
         AbsLogger.error(TAG, "Check failed for ${setting.title}: ${e.message}")
       }
     }
@@ -113,6 +127,8 @@ class PodcastAutoWorker(context: Context, params: WorkerParameters) : CoroutineW
           it.notifiedEpisodeIds.addAll(handled.notifiedEpisodeIds)
           it.downloadedEpisodeIds.addAll(handled.downloadedEpisodeIds)
           it.title = handled.title
+          it.lastCheckAt = handled.lastCheckAt
+          it.lastResult = handled.lastResult
         }
       }
     }

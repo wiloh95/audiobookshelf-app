@@ -1,5 +1,6 @@
 package com.audiobookshelf.app.podcastauto
 
+import com.audiobookshelf.app.plugins.AbsLogger
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -9,19 +10,28 @@ import com.getcapacitor.annotation.CapacitorPlugin
 /** Web view bridge for the per-podcast auto-download / notify toggles (fork feature). */
 @CapacitorPlugin(name = "AbsPodcastAuto")
 class AbsPodcastAuto : Plugin() {
+  private val TAG = "AbsPodcastAuto"
 
   override fun load() {
-    // Make sure the periodic check survives app updates and reinstalls of the schedule
-    PodcastAutoWorker.schedule(context)
+    // Make sure the periodic check is scheduled after app updates
+    try {
+      PodcastAutoWorker.schedule(context)
+    } catch (e: Exception) {
+      AbsLogger.error(TAG, "Could not schedule the podcast check: ${e.message}")
+    }
   }
+
+  private fun toJs(setting: PodcastAutoSetting?): JSObject =
+          JSObject()
+                  .put("autoDownload", setting?.autoDownload ?: false)
+                  .put("notify", setting?.notify ?: false)
+                  .put("lastCheckAt", setting?.lastCheckAt ?: 0L)
+                  .put("lastResult", setting?.lastResult ?: "")
 
   @PluginMethod
   fun getSetting(call: PluginCall) {
     val libraryItemId = call.getString("libraryItemId") ?: return call.reject("libraryItemId required")
-    val setting = PodcastAutoStore.get(context, libraryItemId)
-    call.resolve(JSObject()
-            .put("autoDownload", setting?.autoDownload ?: false)
-            .put("notify", setting?.notify ?: false))
+    call.resolve(toJs(PodcastAutoStore.get(context, libraryItemId)))
   }
 
   @PluginMethod
@@ -33,8 +43,16 @@ class AbsPodcastAuto : Plugin() {
             call.getString("title") ?: "",
             call.getBoolean("autoDownload") ?: false,
             call.getBoolean("notify") ?: false)
-    PodcastAutoWorker.schedule(context)
-    call.resolve(JSObject().put("autoDownload", setting.autoDownload).put("notify", setting.notify))
+    AbsLogger.info(TAG, "Podcast ${setting.title}: auto-download=${setting.autoDownload}, notify=${setting.notify}")
+    try {
+      PodcastAutoWorker.schedule(context)
+      // Run a check straight away so the status line shows that it works
+      if (setting.isActive) PodcastAutoWorker.checkNow(context)
+    } catch (e: Exception) {
+      AbsLogger.error(TAG, "Could not schedule the podcast check: ${e.message}")
+      return call.reject("Could not schedule the background check: ${e.message}")
+    }
+    call.resolve(toJs(setting))
   }
 
   @PluginMethod

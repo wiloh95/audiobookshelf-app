@@ -16,7 +16,10 @@ data class PodcastAutoSetting(
         /** Only episodes published after this time count as new (no backlog downloads). */
         var enabledAt: Long,
         val notifiedEpisodeIds: MutableSet<String> = mutableSetOf(),
-        val downloadedEpisodeIds: MutableSet<String> = mutableSetOf()
+        val downloadedEpisodeIds: MutableSet<String> = mutableSetOf(),
+        /** Shown under the toggles so it is visible that the background check runs. */
+        var lastCheckAt: Long = 0L,
+        var lastResult: String = ""
 ) {
   val isActive get() = autoDownload || notify
 
@@ -29,6 +32,8 @@ data class PodcastAutoSetting(
                   .put("enabledAt", enabledAt)
                   .put("notifiedEpisodeIds", JSONArray(notifiedEpisodeIds.toList()))
                   .put("downloadedEpisodeIds", JSONArray(downloadedEpisodeIds.toList()))
+                  .put("lastCheckAt", lastCheckAt)
+                  .put("lastResult", lastResult)
 
   companion object {
     fun fromJson(json: JSONObject): PodcastAutoSetting {
@@ -43,7 +48,9 @@ data class PodcastAutoSetting(
               json.optBoolean("notify"),
               json.optLong("enabledAt", System.currentTimeMillis()),
               set("notifiedEpisodeIds"),
-              set("downloadedEpisodeIds"))
+              set("downloadedEpisodeIds"),
+              json.optLong("lastCheckAt", 0L),
+              json.optString("lastResult", ""))
     }
   }
 }
