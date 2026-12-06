@@ -49,6 +49,7 @@ class MainActivity : BridgeActivity() {
     registerPlugin(AbsFileSystem::class.java)
     registerPlugin(AbsDatabase::class.java)
     registerPlugin(AbsLogger::class.java)
+    registerPlugin(com.audiobookshelf.app.podcastauto.AbsPodcastAuto::class.java)
 
     super.onCreate(savedInstanceState)
     Log.d(tag, "onCreate")

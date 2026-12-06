@@ -7,7 +7,7 @@
     </template>
     <div class="w-full h-full overflow-hidden absolute top-0 left-0 flex items-center justify-center" @click="show = false">
       <div class="feed-content w-full overflow-x-hidden overflow-y-auto bg-bg rounded-lg border border-white border-opacity-20" @click.stop.prevent>
-        <template v-for="(episode, index) in episodes">
+        <template v-for="(episode, index) in visibleEpisodes">
           <div :key="index" class="relative" :class="itemEpisodeMap[episode.enclosure.url] ? 'bg-primary bg-opacity-40' : selectedEpisodes[String(index)] ? 'bg-success bg-opacity-10' : index % 2 == 0 ? 'bg-primary bg-opacity-25' : 'bg-primary bg-opacity-5'" @click="selectEpisode(episode, index)">
             <div class="absolute top-0 left-0 h-full flex items-center p-2">
               <span v-if="itemEpisodeMap[episode.enclosure.url]" class="material-symbols text-success text-xl">download_done</span>
@@ -21,6 +21,9 @@
             </div>
           </div>
         </template>
+        <div v-if="hasMore" class="p-3">
+          <ui-btn class="w-full" small @click.stop="loadMore">Load more ({{ episodes.length - visibleCount }} older)</ui-btn>
+        </div>
       </div>
       <div class="absolute bottom-6 left-0 w-full flex items-center" style="height: 50px">
         <ui-btn class="w-full" :disabled="!episodesSelected.length" color="success" @click.stop="downloadEpisodes">{{ episodesSelected.length ? `Add ${episodesSelected.length} Episode(s) to Server` : 'No Episodes Selected' }}</ui-btn>
@@ -30,6 +33,9 @@
 </template>
 
 <script>
+// Only render the newest episodes at first; very long feeds crash the app if all are rendered at once
+const PAGE_SIZE = 25
+
 export default {
   props: {
     value: Boolean,
@@ -45,7 +51,8 @@ export default {
   data() {
     return {
       processing: false,
-      selectedEpisodes: {}
+      selectedEpisodes: {},
+      visibleCount: PAGE_SIZE
     }
   },
   watch: {
@@ -64,6 +71,12 @@ export default {
       set(val) {
         this.$emit('input', val)
       }
+    },
+    visibleEpisodes() {
+      return this.episodes.slice(0, this.visibleCount)
+    },
+    hasMore() {
+      return this.visibleCount < this.episodes.length
     },
     allDownloaded() {
       return !this.episodes.some((episode) => !this.itemEpisodeMap[episode.enclosure.url])
@@ -116,10 +129,18 @@ export default {
       if (this.itemEpisodeMap[episode.enclosure.url]) return
       this.selectedEpisodes[String(index)] = !this.selectedEpisodes[String(index)]
     },
+    loadMore() {
+      const newCount = Math.min(this.visibleCount + PAGE_SIZE, this.episodes.length)
+      for (let i = this.visibleCount; i < newCount; i++) {
+        this.$set(this.selectedEpisodes, String(i), false)
+      }
+      this.visibleCount = newCount
+    },
     init() {
       this.episodes.sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : -1))
-      for (let i = 0; i < this.episodes.length; i++) {
-        // this.selectedEpisodes[String(i)] = false
+      this.selectedEpisodes = {}
+      this.visibleCount = Math.min(PAGE_SIZE, this.episodes.length)
+      for (let i = 0; i < this.visibleCount; i++) {
         this.$set(this.selectedEpisodes, String(i), false)
       }
     }

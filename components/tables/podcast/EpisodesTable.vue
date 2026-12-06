@@ -22,8 +22,9 @@
 
       <div class="flex-grow" />
 
-      <button v-if="isAdminOrUp && !fetchingRSSFeed" class="outline:none mx-1 pt-0.5 relative" @click="searchEpisodes">
-        <span class="material-symbols text-xl text-fg">search</span>
+      <button v-if="isAdminOrUp && !fetchingRSSFeed" class="outline:none mx-1 px-2 py-0.5 relative flex items-center border border-white border-opacity-25 rounded" @click="searchEpisodes">
+        <span class="material-symbols text-lg text-fg">rss_feed</span>
+        <span class="text-sm pl-1">Feed</span>
       </button>
       <widgets-loading-spinner v-else-if="fetchingRSSFeed" class="mx-1" />
 
