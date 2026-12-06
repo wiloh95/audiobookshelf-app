@@ -31,6 +31,9 @@ jobs:
       - name: install dependencies
         run: npm ci --omit=optional
 
+      - name: stamp fork build number
+        run: echo "export default 'Build ${{ github.run_number }} ($(git rev-parse --short HEAD))'" > plugins/forkBuild.js
+
       - name: build Nuxt project
         run: npm run generate
 
@@ -39,16 +42,17 @@ jobs:
 
       - name: build Android app
         run: ./android/gradlew assembleDebug -p android --no-daemon
+        env:
+          FORK_BUILD: ${{ github.run_number }}
 
       - name: rename apk
         working-directory: android/app/build/outputs/apk/debug/
         run: |
-          build="$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
-          name="audiobookshelf-${build}.apk"
+          name="abs-fork-build-${{ github.run_number }}.apk"
           mv -v app-debug.apk "${name}"
 
       - name: upload app
         uses: actions/upload-artifact@v4
         with:
-          name: audiobookshelf-apk
+          name: abs-fork-build-${{ github.run_number }}
           path: android/app/build/outputs/apk/debug/*.apk

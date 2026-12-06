@@ -16,4 +16,4 @@ On GitHub press "Sync fork" on the main branch, then merge main into the feature
 
 ## Building
 Pushing to the fork runs the "Build APK" workflow (Actions tab), which uploads a debug APK as an artifact. It can also be started by hand there with "Run workflow".
-The debug build installs as `com.audiobookshelf.app.debug`, next to the official app.
+The debug build installs as `com.audiobookshelf.app.debug`, next to the official app. It is signed with `android/app/fork-debug.keystore` (a throwaway debug key, password `android`) so each build installs over the last one. Each build is named `abs-fork-build-<number>` and the number shows at the bottom of the podcast auto-download box.

@@ -15,11 +15,13 @@
       <ui-toggle-switch :value="notify" @input="toggle('notify')" />
     </div>
     <p v-if="statusText" class="text-xs text-fg-muted pt-1">{{ statusText }}</p>
+    <p class="text-xxs text-fg-muted pt-1 opacity-60">Fork {{ forkBuild }}</p>
   </div>
 </template>
 
 <script>
 import { AbsPodcastAuto } from '@/plugins/capacitor'
+import forkBuild from '@/plugins/forkBuild'
 
 export default {
   props: {
@@ -35,7 +37,8 @@ export default {
       notify: false,
       lastCheckAt: 0,
       lastResult: '',
-      refreshTimer: null
+      refreshTimer: null,
+      forkBuild
     }
   },
   computed: {
