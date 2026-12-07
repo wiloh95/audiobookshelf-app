@@ -10,6 +10,7 @@ Fork of advplyr/audiobookshelf-app with a few Pocket Casts style podcast feature
 - `android/.../podcastauto/` (new): settings store, WorkManager job every 2 hours, episode download helper.
   `PodcastEpisodeDownloader.kt` mirrors the podcast branch of `AbsDownloader.startLibraryItemDownload`: keep them in step.
 - `MainActivity.kt`: one `registerPlugin` line.
+- `components/app/SideDrawer.vue`: shows the fork build number next to the version. `plugins/forkBuild.js` is overwritten by the build workflow.
 
 ## Updating from upstream
 On GitHub press "Sync fork" on the main branch, then merge main into the feature branch. Conflicts, if any, will be in the files above.
