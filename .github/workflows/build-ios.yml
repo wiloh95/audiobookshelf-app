@@ -20,6 +20,8 @@ permissions:
 jobs:
   build:
     name: Build iOS simulator app
+    # Fork: Android only, so skip the iOS build here
+    if: github.repository == 'advplyr/audiobookshelf-app'
     runs-on: macos-latest
     steps:
       - name: Check out sources
