@@ -32,7 +32,9 @@ jobs:
         run: npm ci --omit=optional
 
       - name: stamp fork build number
-        run: echo "export default 'Build ${{ github.run_number }} ($(git rev-parse --short HEAD))'" > plugins/forkBuild.js
+        run: |
+          echo "export default 'Build ${{ github.run_number }} ($(git rev-parse --short HEAD))'" > plugins/forkBuild.js
+          sed -i "s/>ABS Fork</>ABS Fork ${{ github.run_number }}</g" android/app/src/debug/res/values/strings.xml
 
       - name: build Nuxt project
         run: npm run generate
