@@ -84,10 +84,11 @@ internal fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManage
     }
   }
 
-  val artist = playbackSession?.displayAuthor ?: "Unknown"
+  // Fork: with no session (a finished episode was cleared) show an empty state instead of "Unknown"
+  val artist = playbackSession?.displayAuthor ?: ""
   views.setTextViewText(R.id.widgetArtistText, artist)
 
-  val title = playbackSession?.displayTitle ?: "Unknown"
+  val title = playbackSession?.displayTitle ?: "Nothing playing"
   views.setTextViewText(R.id.widgetMediaTitle, title)
 
   val options = RequestOptions().override(300, 300).placeholder(R.drawable.icon).error(R.drawable.icon)

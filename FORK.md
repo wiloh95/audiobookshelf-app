@@ -10,7 +10,7 @@ Fork of advplyr/audiobookshelf-app with a few Pocket Casts style podcast feature
 - `android/.../podcastauto/` (new): settings store, WorkManager job every 2 hours, episode download helper.
   `PodcastEpisodeDownloader.kt` mirrors the podcast branch of `AbsDownloader.startLibraryItemDownload`: keep them in step.
 - `MainActivity.kt`: one `registerPlugin` line.
-- `PlayerNotificationService.kt` `handlePlaybackEnded`: when a podcast episode ends (not Android Auto) the player closes after 2 s.
+- `PlayerNotificationService.kt` `handlePlaybackEnded`: when a podcast episode ends (not Android Auto) the player closes after 2 s and the last session is cleared. `MediaPlayerWidget.kt` shows "Nothing playing" with no session.
 - `android/app/src/debug/res/values/strings.xml` (new): the test build is called "ABS Fork <build number>".
 - `components/app/SideDrawer.vue`: shows the fork build number next to the version. `plugins/forkBuild.js` is overwritten by the build workflow.
 

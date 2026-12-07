@@ -649,6 +649,9 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
       Handler(Looper.getMainLooper()).postDelayed({
         if (currentPlaybackSession?.id == endedSessionId && currentPlayer.playbackState == Player.STATE_ENDED) {
           AbsLogger.info(tag, "Podcast episode ended, closing the player")
+          // Forget the finished episode so the widget is cleared instead of showing it again
+          DeviceManager.deviceData.lastPlaybackSession = null
+          DeviceManager.dbManager.saveDeviceData(DeviceManager.deviceData)
           closePlayback()
         }
       }, 2000)
