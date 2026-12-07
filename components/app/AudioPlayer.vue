@@ -810,6 +810,23 @@ export default {
         this.$refs.dropdownMenu.closeMenu()
       }
     },
+    // Fork feature: mark the episode as finished, then close the player (and the widget with it)
+    async finishEpisodeAndClose() {
+      const session = this.playbackSession
+      if (!session) return
+      try {
+        if (session.localLibraryItem && session.localEpisodeId) {
+          const payload = await this.$db.updateLocalMediaProgressFinished({ localLibraryItemId: session.localLibraryItem.id, localEpisodeId: session.localEpisodeId, isFinished: true })
+          if (payload?.localMediaProgress) this.$store.commit('globals/updateLocalMediaProgress', payload.localMediaProgress)
+        }
+        if (session.libraryItemId && session.episodeId && this.socketConnected) {
+          await this.$nativeHttp.patch(`/api/me/progress/${session.libraryItemId}/${session.episodeId}`, { isFinished: true })
+        }
+      } catch (error) {
+        console.error('[AudioPlayer] Failed to mark episode as finished', error)
+      }
+      if (this.playbackSession?.id === session.id) this.closePlayback()
+    },
     closePlayback() {
       this.endPlayback()
       AbsAudioPlayer.closePlayback()
@@ -870,6 +887,8 @@ export default {
 
       if (data.playerState === 'ENDED') {
         console.log('[AudioPlayer] Playback ended')
+        // Fork: like Pocket Casts, a finished podcast episode is marked as finished and the player closes
+        if (!this.isEnded && this.isPodcast) this.finishEpisodeAndClose()
       }
       this.isEnded = data.playerState === 'ENDED'
 
