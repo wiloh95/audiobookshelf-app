@@ -103,3 +103,4 @@ export default {
     clearTimeout(this.refreshTimer)
   }
 }
+</script>
