@@ -642,6 +642,18 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
 
   fun handlePlaybackEnded() {
     Log.d(tag, "handlePlaybackEnded")
+    if (!isAndroidAuto && currentPlaybackSession?.isPodcastEpisode == true) {
+      // Fork: like Pocket Casts, close the player (and the widget) when a podcast episode ends.
+      // The progress sync at the end has already marked it as finished; wait a moment so that sync completes.
+      val endedSessionId = currentPlaybackSession?.id
+      Handler(Looper.getMainLooper()).postDelayed({
+        if (currentPlaybackSession?.id == endedSessionId && currentPlayer.playbackState == Player.STATE_ENDED) {
+          AbsLogger.info(tag, "Podcast episode ended, closing the player")
+          closePlayback()
+        }
+      }, 2000)
+      return
+    }
     if (isAndroidAuto && currentPlaybackSession?.isPodcastEpisode == true) {
       Log.d(tag, "Podcast playback ended on android auto")
       val libraryItem = currentPlaybackSession?.libraryItem ?: return
