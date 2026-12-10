@@ -4,7 +4,7 @@ Fork of advplyr/audiobookshelf-app with a few Pocket Casts style podcast feature
 
 ## What is changed
 - `components/tables/podcast/EpisodesTable.vue`: loads the RSS feed automatically (admins) and lists feed episodes that are not on the server among the server episodes, 30 at a time with Load more. Download asks the server for the episode, then downloads it to the phone when it arrives.
-- `components/tables/podcast/FeedEpisodeRow.vue` (new): the row for a feed-only episode.
+- `components/tables/podcast/FeedEpisodeRow.vue` (new): the row for a feed-only episode. A pending ("Downloading…") row can be tapped to cancel, and pending entries expire after 30 minutes (so a download the server failed does not stay stuck).
 - `components/podcast/AutoToggles.vue` (new), shown in `pages/item/_id/index.vue`: per-podcast toggles.
 - `plugins/capacitor/AbsPodcastAuto.js` (new) + one line in `plugins/capacitor/index.js`.
 - `android/.../podcastauto/` (new): settings store, WorkManager job every 2 hours, episode download helper.

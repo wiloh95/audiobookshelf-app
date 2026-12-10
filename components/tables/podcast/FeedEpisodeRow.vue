@@ -11,7 +11,7 @@
       <div class="flex items-center pt-2">
         <div class="h-10 px-4 border border-border rounded-full flex items-center justify-center cursor-pointer" :class="pending ? 'text-warning' : ''" @click.stop="downloadClick">
           <span class="material-symbols text-2xl leading-none" :class="pending ? 'animate-bounce' : ''">{{ pending ? 'downloading' : 'download' }}</span>
-          <p class="pl-2 pr-1 text-sm font-semibold">{{ pending ? 'Downloading…' : 'Download' }}</p>
+          <p class="pl-2 pr-1 text-sm font-semibold">{{ pending ? 'Downloading… tap to cancel' : 'Download' }}</p>
         </div>
         <p v-if="durationText" class="pl-3 text-sm text-fg-muted">{{ durationText }}</p>
         <div class="flex-grow" />
@@ -54,9 +54,8 @@ export default {
   },
   methods: {
     async downloadClick() {
-      if (this.pending) return
       await this.$hapticsImpact()
-      this.$emit('download', this.episode)
+      this.$emit(this.pending ? 'cancel' : 'download', this.episode)
     }
   }
 }

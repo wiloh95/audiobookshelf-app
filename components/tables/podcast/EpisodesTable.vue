@@ -39,7 +39,7 @@
     </div>
 
     <template v-for="episode in episodesVisible">
-      <tables-podcast-feed-episode-row v-if="episode.isFeedOnly" :episode="episode" :pending="!!pendingFeedDownloads[episode.enclosure.url]" :key="'feed-' + episode.enclosure.url" @download="downloadFeedEpisode" />
+      <tables-podcast-feed-episode-row v-if="episode.isFeedOnly" :episode="episode" :pending="!!pendingFeedDownloads[episode.enclosure.url]" :key="'feed-' + episode.enclosure.url" @download="downloadFeedEpisode" @cancel="cancelFeedDownload" />
       <tables-podcast-episode-row v-else :episode="episode" :local-episode="localEpisodeMap[episode.id]" :library-item-id="libraryItemId" :local-library-item-id="localLibraryItemId" :is-local="isLocal" :sort-key="sortKey" :key="episode.id" @addToPlaylist="addEpisodeToPlaylist" />
     </template>
 
@@ -70,6 +70,8 @@ import { AbsDownloader } from '@/plugins/capacitor'
 const FEED_CACHE_MS = 10 * 60 * 1000
 const feedCache = {}
 const PENDING_KEY = 'fork.pendingFeedDownloads'
+// A feed download that has not reached the server after this long is forgotten (the server may have failed it)
+const PENDING_MAX_AGE_MS = 30 * 60 * 1000
 
 export default {
   props: {
@@ -370,20 +372,35 @@ export default {
       feedCache[feedUrl] = { at: Date.now(), episodes }
       this.feedEpisodes = episodes
     },
+    // Pending entries look like { [enclosureUrl]: { id: libraryItemId, at: timestamp } }. Old entries without a time, and entries older than 30 minutes, are dropped.
     loadPending() {
+      let stored = {}
       try {
-        return JSON.parse(localStorage.getItem(PENDING_KEY) || '{}')
+        stored = JSON.parse(localStorage.getItem(PENDING_KEY) || '{}')
       } catch (error) {
-        return {}
+        stored = {}
       }
+      const now = Date.now()
+      const pending = {}
+      Object.entries(stored).forEach(([url, entry]) => {
+        if (entry && typeof entry === 'object' && entry.at && now - entry.at < PENDING_MAX_AGE_MS) pending[url] = entry
+      })
+      return pending
     },
     savePending(pending) {
       localStorage.setItem(PENDING_KEY, JSON.stringify(pending))
-      this.pendingFeedDownloads = Object.fromEntries(Object.entries(pending).filter(([, itemId]) => itemId === this.libraryItemId))
+      this.pendingFeedDownloads = Object.fromEntries(Object.entries(pending).filter(([, entry]) => entry.id === this.libraryItemId))
+    },
+    // Stop waiting for an episode that never arrived (the "Downloading..." button is tapped again)
+    cancelFeedDownload(episode) {
+      const pending = this.loadPending()
+      delete pending[episode.enclosure.url]
+      this.savePending(pending)
+      this.$toast.info('Download cancelled')
     },
     async downloadFeedEpisode(episode) {
       const pending = this.loadPending()
-      pending[episode.enclosure.url] = this.libraryItemId
+      pending[episode.enclosure.url] = { id: this.libraryItemId, at: Date.now() }
       this.savePending(pending)
       // Same request the feed window makes: the server downloads it, then this page downloads it to the phone
       const { isFeedOnly, ...feedEpisode } = episode
@@ -402,7 +419,7 @@ export default {
       let changed = false
       this.episodes.forEach((ep) => {
         const url = ep.enclosure?.url
-        if (!url || pending[url] !== this.libraryItemId) return
+        if (!url || pending[url]?.id !== this.libraryItemId) return
         delete pending[url]
         changed = true
         if (this.localEpisodeMap[ep.id]) return
@@ -411,7 +428,7 @@ export default {
         })
       })
       if (changed) this.savePending(pending)
-      else this.pendingFeedDownloads = Object.fromEntries(Object.entries(pending).filter(([, itemId]) => itemId === this.libraryItemId))
+      else this.pendingFeedDownloads = Object.fromEntries(Object.entries(pending).filter(([, entry]) => entry.id === this.libraryItemId))
     },
     init() {
       this.episodesCopy = this.episodes.map((ep) => {
