@@ -178,6 +178,12 @@ object DownloadServiceHost {
     }
   }
 
+  /** Used by the fork's expedited background job: Android only lets an expedited job start the foreground service. */
+  fun kickFromBackground(context: Context): Boolean {
+    ensure(context)
+    return startService(context)
+  }
+
   private fun startService(context: Context): Boolean {
     return try {
       ContextCompat.startForegroundService(context, DownloadService.intent(context))

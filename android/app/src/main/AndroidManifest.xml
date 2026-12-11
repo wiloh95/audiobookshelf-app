@@ -106,6 +106,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Fork: lets the expedited podcast download job declare a dataSync foreground type -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"

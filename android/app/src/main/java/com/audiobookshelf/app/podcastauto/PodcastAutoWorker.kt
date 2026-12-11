@@ -133,6 +133,9 @@ class PodcastAutoWorker(context: Context, params: WorkerParameters) : CoroutineW
       }
     }
     PodcastAutoStore.saveAll(ctx, latest)
+    // Android 12+ refuses to start the download foreground service from a plain background job,
+    // so hand the start over to an expedited job (which is allowed to).
+    if (settings.values.any { it.lastResult.startsWith("Downloading") }) PodcastDownloadKickWorker.start(ctx)
     return Result.success()
   }
 
