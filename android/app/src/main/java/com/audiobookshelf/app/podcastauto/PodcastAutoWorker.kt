@@ -200,7 +200,7 @@ class PodcastAutoWorker(context: Context, params: WorkerParameters) : CoroutineW
     private const val CHANNEL_ID = "podcast_new_episodes"
     private const val PERIODIC_WORK = "podcast-auto-check"
     private const val ONE_TIME_WORK = "podcast-auto-check-now"
-    private const val CHECK_HOURS = 2L
+    private const val CHECK_HOURS = 1L
     private val httpClient = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
 
     private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -212,7 +212,7 @@ class PodcastAutoWorker(context: Context, params: WorkerParameters) : CoroutineW
         val request = PeriodicWorkRequestBuilder<PodcastAutoWorker>(CHECK_HOURS, TimeUnit.HOURS)
                 .setConstraints(constraints)
                 .build()
-        workManager.enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+        workManager.enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
       } else {
         workManager.cancelUniqueWork(PERIODIC_WORK)
       }

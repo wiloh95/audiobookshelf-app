@@ -7,7 +7,7 @@ Fork of advplyr/audiobookshelf-app with a few Pocket Casts style podcast feature
 - `components/tables/podcast/FeedEpisodeRow.vue` (new): the row for a feed-only episode. A pending ("Downloading…") row can be tapped to cancel, and pending entries expire after 30 minutes (so a download the server failed does not stay stuck).
 - `components/podcast/AutoToggles.vue` (new), shown in `pages/item/_id/index.vue`: per-podcast toggles.
 - `plugins/capacitor/AbsPodcastAuto.js` (new) + one line in `plugins/capacitor/index.js`.
-- `android/.../podcastauto/` (new): settings store, WorkManager job every 2 hours, episode download helper.
+- `android/.../podcastauto/` (new): settings store, WorkManager job every hour, episode download helper.
   `PodcastDownloadKickWorker.kt` is an expedited job that starts the download foreground service (Android 12+ refuses that from a plain background job, which silently left auto-downloads waiting until the app was opened).
   `PodcastEpisodeDownloader.kt` mirrors the podcast branch of `AbsDownloader.startLibraryItemDownload`: keep them in step.
 - `MainActivity.kt`: one `registerPlugin` line.
