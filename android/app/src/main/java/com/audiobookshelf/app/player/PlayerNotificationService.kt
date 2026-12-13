@@ -643,18 +643,33 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
   fun handlePlaybackEnded() {
     Log.d(tag, "handlePlaybackEnded")
     if (!isAndroidAuto && currentPlaybackSession?.isPodcastEpisode == true) {
-      // Fork: like Pocket Casts, close the player (and the widget) when a podcast episode ends.
-      // The progress sync at the end has already marked it as finished; wait a moment so that sync completes.
+      // Fork: like Pocket Casts, mark the episode finished and close the player (and the widget) when it ends.
+      // Done natively because the web view may be asleep when an episode ends with the screen off.
       val endedSessionId = currentPlaybackSession?.id
-      Handler(Looper.getMainLooper()).postDelayed({
-        if (currentPlaybackSession?.id == endedSessionId && currentPlayer.playbackState == Player.STATE_ENDED) {
-          AbsLogger.info(tag, "Podcast episode ended, closing the player")
-          // Forget the finished episode so the widget is cleared instead of showing it again
-          DeviceManager.deviceData.lastPlaybackSession = null
-          DeviceManager.dbManager.saveDeviceData(DeviceManager.deviceData)
-          closePlayback()
+      val isLocalSession = mediaProgressSyncer.currentIsLocal
+      val serverSessionId = mediaProgressSyncer.currentSessionId
+      val config = DeviceManager.serverConnectionConfig
+      val finishAndClose = {
+        Handler(Looper.getMainLooper()).post {
+          if (currentPlaybackSession?.id == endedSessionId && currentPlayer.playbackState == Player.STATE_ENDED) {
+            AbsLogger.info(tag, "Podcast episode ended, closing the player")
+            if (!isLocalSession && serverSessionId != "") {
+              apiHandler.closePlaybackSession(serverSessionId, config) { Log.d(tag, "Closed playback session $serverSessionId") }
+            }
+            // Forget the finished episode so the widget is cleared instead of showing it again
+            DeviceManager.deviceData.lastPlaybackSession = null
+            DeviceManager.dbManager.saveDeviceData(DeviceManager.deviceData)
+            closePlayback()
+          }
         }
-      }, 2000)
+        Unit
+      }
+      if (mediaProgressSyncer.listeningTimerRunning) {
+        // Final sync at the full duration marks the episode as finished on the server / locally
+        mediaProgressSyncer.finished { finishAndClose() }
+      } else {
+        finishAndClose()
+      }
       return
     }
     if (isAndroidAuto && currentPlaybackSession?.isPodcastEpisode == true) {
